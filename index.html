@@ -155,19 +155,35 @@ body { font-family: 'DM Sans', sans-serif; color: var(--text); }
 .log-prev-val { font-size: 14px; font-weight: 500; color: var(--text); font-family: 'DM Mono', monospace; }
 .log-prev-icon { font-size: 22px; opacity: 0.6; }
 
-.inputs-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-.input-card {
+.sets-header { display: grid; grid-template-columns: 28px 1fr 1fr 28px; gap: 8px; margin-bottom: 6px; padding: 0 2px; }
+.sets-header span { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; }
+.set-row {
+  display: grid; grid-template-columns: 28px 1fr 1fr 28px; gap: 8px;
+  align-items: center; margin-bottom: 8px;
+}
+.set-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--bg3); border: 0.5px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 500; color: var(--text3);
+  font-family: 'DM Mono', monospace; flex-shrink: 0;
+}
+.set-num.done { background: var(--accent-dim); border-color: rgba(200,245,90,0.3); color: var(--accent); }
+.set-input {
   background: var(--bg2); border: 0.5px solid var(--border);
-  border-radius: var(--radius); padding: 12px 10px; text-align: center;
-}
-.input-card label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-bottom: 8px; }
-.input-card input {
-  width: 100%; background: none; border: none; outline: none;
-  font-size: 22px; font-weight: 500; color: var(--text);
+  border-radius: var(--radius-sm); padding: 10px 6px;
+  font-size: 18px; font-weight: 500; color: var(--text);
   text-align: center; font-family: 'DM Mono', monospace;
-  -webkit-appearance: none;
+  width: 100%; outline: none; -webkit-appearance: none;
 }
-.input-card.focused { border-color: var(--border2); }
+.set-input:focus { border-color: var(--border2); }
+.set-del {
+  width: 28px; height: 28px; background: none; border: none;
+  color: var(--text3); font-size: 16px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; flex-shrink: 0;
+}
+.set-del:active { background: var(--bg3); }
 
 .notes-area {
   width: 100%; background: var(--bg2); border: 0.5px solid var(--border);
@@ -301,28 +317,19 @@ body { font-family: 'DM Sans', sans-serif; color: var(--text); }
     </div>
     <div class="scroll">
       <div class="log-prev" id="log-prev-block">
-        <div>
+        <div style="flex:1;min-width:0">
           <div class="log-prev-label">Semaine précédente</div>
-          <div class="log-prev-val" id="log-prev-val">—</div>
+          <div id="log-prev-rows"></div>
           <div id="log-prev-note" style="font-size:11px;color:var(--text3);margin-top:3px"></div>
         </div>
         <div class="log-prev-icon">↑</div>
       </div>
-      <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px">Cette séance</div>
-      <div class="inputs-row">
-        <div class="input-card">
-          <label>Séries</label>
-          <input type="number" id="log-sets" value="4" min="1" max="20" inputmode="numeric">
-        </div>
-        <div class="input-card">
-          <label>Reps</label>
-          <input type="number" id="log-reps" value="8" min="1" max="99" inputmode="numeric">
-        </div>
-        <div class="input-card">
-          <label>Poids kg</label>
-          <input type="number" id="log-weight" value="0" min="0" max="500" step="0.5" inputmode="decimal">
-        </div>
+      <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px">Cette séance</div>
+      <div class="sets-header">
+        <span></span><span>Poids (kg)</span><span>Reps</span><span></span>
       </div>
+      <div id="sets-list"></div>
+      <button class="fab fab-secondary" onclick="addSet()" style="margin-bottom:12px">+ Ajouter une série</button>
       <textarea class="notes-area" id="log-notes" placeholder="Notes (sensation, douleur...)" rows="2"></textarea>
       <button class="fab" onclick="saveLog()">✓ Enregistrer</button>
       <div style="height:8px"></div>
@@ -576,11 +583,21 @@ function renderExercises() {
 
       let pills = '';
       if (todayLog) {
-        const w = todayLog.weight > 0 ? todayLog.weight + ' kg' : 'pdc';
-        pills = `<span class="pill pill-green">✓ ${w} × ${todayLog.reps} × ${todayLog.sets}</span>`;
+        if (todayLog.seriesData) {
+          const summary = todayLog.seriesData.map((s,i) => `${s.weight>0?s.weight+'kg':'pdc'}×${s.reps}`).join(' · ');
+          pills = `<span class="pill pill-green">✓ ${summary}</span>`;
+        } else {
+          const w = todayLog.weight > 0 ? todayLog.weight + ' kg' : 'pdc';
+          pills = `<span class="pill pill-green">✓ ${w} × ${todayLog.reps} × ${todayLog.sets}</span>`;
+        }
       } else if (last) {
-        const w = last.weight > 0 ? last.weight + ' kg' : 'pdc';
-        pills = `<span class="pill pill-blue">${w} × ${last.reps}</span><span class="pill" style="background:rgba(255,255,255,0.05);color:var(--text3);font-size:10px">S. préc.</span>`;
+        if (last.seriesData) {
+          const summary = last.seriesData.map(s => `${s.weight>0?s.weight:'pdc'}×${s.reps}`).join(' · ');
+          pills = `<span class="pill pill-blue">${summary}</span><span class="pill" style="background:rgba(255,255,255,0.05);color:var(--text3);font-size:10px">S. préc.</span>`;
+        } else {
+          const w = last.weight > 0 ? last.weight + ' kg' : 'pdc';
+          pills = `<span class="pill pill-blue">${w} × ${last.reps}</span><span class="pill" style="background:rgba(255,255,255,0.05);color:var(--text3);font-size:10px">S. préc.</span>`;
+        }
       } else {
         pills = `<span class="pill pill-gray">Pas de données</span>`;
       }
@@ -611,6 +628,47 @@ function startFirstExercise() {
 }
 
 // ── LOG ──
+let currentSets = []; // [{weight, reps}]
+
+function renderSets() {
+  const list = document.getElementById('sets-list');
+  list.innerHTML = '';
+  currentSets.forEach((set, i) => {
+    const row = document.createElement('div');
+    row.className = 'set-row';
+    row.innerHTML = `
+      <div class="set-num${set.weight > 0 || set.reps > 0 ? ' done' : ''}">${i+1}</div>
+      <input class="set-input" type="number" inputmode="decimal" step="0.5" min="0" max="500"
+        value="${set.weight || ''}" placeholder="0" onchange="currentSets[${i}].weight=parseFloat(this.value)||0;updateSetNum(${i})">
+      <input class="set-input" type="number" inputmode="numeric" min="1" max="99"
+        value="${set.reps || ''}" placeholder="0" onchange="currentSets[${i}].reps=parseInt(this.value)||0;updateSetNum(${i})">
+      <button class="set-del" onclick="removeSet(${i})" aria-label="Supprimer">✕</button>`;
+    list.appendChild(row);
+  });
+}
+
+function updateSetNum(i) {
+  const rows = document.querySelectorAll('.set-num');
+  const set = currentSets[i];
+  if (rows[i]) rows[i].className = 'set-num' + (set.weight > 0 || set.reps > 0 ? ' done' : '');
+}
+
+function addSet() {
+  const last = currentSets[currentSets.length - 1];
+  currentSets.push({ weight: last ? last.weight : 0, reps: last ? last.reps : 8 });
+  renderSets();
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('.set-input');
+    if (inputs.length) inputs[inputs.length - 2].focus();
+  }, 50);
+}
+
+function removeSet(i) {
+  if (currentSets.length <= 1) return;
+  currentSets.splice(i, 1);
+  renderSets();
+}
+
 function openLog(exerciseId) {
   currentExerciseId = exerciseId;
   const s = sessions.find(x => x.id === currentSessionId);
@@ -623,41 +681,58 @@ function openLog(exerciseId) {
   document.getElementById('log-exercise-group').textContent = ex.group + ' · ' + s.name;
 
   if (last) {
-    const w = last.weight > 0 ? last.weight + ' kg' : 'poids de corps';
-    document.getElementById('log-prev-val').textContent = `${w} × ${last.reps} reps · ${last.sets} séries`;
+    const prevSets = last.seriesData || Array(last.sets).fill({ weight: last.weight, reps: last.reps });
+    const rows = prevSets.map((ps, i) => {
+      const w = ps.weight > 0 ? ps.weight + ' kg' : 'pdc';
+      return `<div class="log-prev-val" style="font-size:13px">Série ${i+1} — ${w} × ${ps.reps} reps</div>`;
+    }).join('');
+    document.getElementById('log-prev-rows').innerHTML = rows;
     document.getElementById('log-prev-note').textContent = last.notes || '';
     document.getElementById('log-prev-block').style.display = 'flex';
-    document.getElementById('log-weight').value = last.weight;
-    document.getElementById('log-reps').value = last.reps;
-    document.getElementById('log-sets').value = last.sets;
+    currentSets = prevSets.map(ps => ({ weight: ps.weight, reps: ps.reps }));
   } else {
     document.getElementById('log-prev-block').style.display = 'none';
-    document.getElementById('log-weight').value = 0;
-    document.getElementById('log-reps').value = 8;
-    document.getElementById('log-sets').value = 4;
+    currentSets = [
+      { weight: 0, reps: 8 },
+      { weight: 0, reps: 8 },
+      { weight: 0, reps: 8 },
+      { weight: 0, reps: 8 },
+    ];
   }
 
   if (todayLog) {
-    document.getElementById('log-weight').value = todayLog.weight;
-    document.getElementById('log-reps').value = todayLog.reps;
-    document.getElementById('log-sets').value = todayLog.sets;
+    const saved = todayLog.seriesData || Array(todayLog.sets).fill({ weight: todayLog.weight, reps: todayLog.reps });
+    currentSets = saved.map(ps => ({ weight: ps.weight, reps: ps.reps }));
     document.getElementById('log-notes').value = todayLog.notes || '';
   } else {
     document.getElementById('log-notes').value = '';
   }
 
+  renderSets();
   showScreen('log');
 }
 
 function saveLog() {
-  const sets = parseInt(document.getElementById('log-sets').value) || 1;
-  const reps = parseInt(document.getElementById('log-reps').value) || 1;
-  const weight = parseFloat(document.getElementById('log-weight').value) || 0;
   const notes = document.getElementById('log-notes').value.trim();
   const today = todayStr();
+  const filledSets = currentSets.filter(s => s.weight > 0 || s.reps > 0);
+  if (!filledSets.length) { showToast('Entre au moins une série !'); return; }
+
+  const maxWeight = Math.max(...filledSets.map(s => s.weight));
+  const avgReps = Math.round(filledSets.reduce((a,s) => a + s.reps, 0) / filledSets.length);
 
   logs = logs.filter(l => !(l.sessionId === currentSessionId && l.exerciseId === currentExerciseId && l.date === today));
-  logs.push({ id: 'l' + Date.now(), sessionId: currentSessionId, exerciseId: currentExerciseId, date: today, sets, reps, weight, notes });
+  logs.push({
+    id: 'l' + Date.now(),
+    sessionId: currentSessionId,
+    exerciseId: currentExerciseId,
+    date: today,
+    sets: filledSets.length,
+    reps: avgReps,
+    weight: maxWeight,
+    notes,
+    seriesData: filledSets
+  });
   save();
   showToast('Enregistré ✓');
 
@@ -685,17 +760,21 @@ function showExerciseHistory() {
     content.innerHTML = '<p style="color:var(--text3);text-align:center;padding:40px 0">Aucun historique</p>';
   } else {
     content.innerHTML = exLogs.map((l, i) => {
-      const w = l.weight > 0 ? l.weight + ' kg' : 'pdc';
       const d = new Date(l.date);
       const diff = Math.round((Date.now() - d.getTime()) / 86400000);
       const dateLabel = diff === 0 ? "Aujourd'hui" : diff === 1 ? "Hier" : `il y a ${diff} j`;
-      const isPR = i === exLogs.length - 1 || l.weight > Math.max(...exLogs.slice(i+1).map(x => x.weight));
-      return `<div class="history-item">
-        <div><div class="history-date">${dateLabel} · ${d.toLocaleDateString('fr-FR')}</div>${l.notes ? '<div class="history-note">' + l.notes + '</div>' : ''}</div>
-        <div style="text-align:right">
-          <div class="history-val">${w} × ${l.reps} × ${l.sets}</div>
-          ${isPR && i === 0 ? '<div style="font-size:10px;color:#ffc832;margin-top:2px">🏆 Record</div>' : ''}
+      const maxW = l.seriesData ? Math.max(...l.seriesData.map(s => s.weight)) : l.weight;
+      const isPR = i === 0 && exLogs.length > 1 && maxW > Math.max(...exLogs.slice(1).map(x => x.seriesData ? Math.max(...x.seriesData.map(s=>s.weight)) : x.weight));
+      const seriesHtml = l.seriesData
+        ? l.seriesData.map((s,si) => `<div style="font-size:12px;font-family:'DM Mono',monospace;color:var(--text2)">Série ${si+1} — ${s.weight>0?s.weight+' kg':'pdc'} × ${s.reps}</div>`).join('')
+        : `<div class="history-val">${l.weight>0?l.weight+' kg':'pdc'} × ${l.reps} × ${l.sets}</div>`;
+      return `<div class="history-item" style="flex-direction:column;align-items:flex-start;gap:4px">
+        <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+          <div class="history-date">${dateLabel} · ${d.toLocaleDateString('fr-FR')}</div>
+          ${isPR ? '<div style="font-size:10px;color:#ffc832">🏆 Record</div>' : ''}
         </div>
+        ${seriesHtml}
+        ${l.notes ? '<div class="history-note">' + l.notes + '</div>' : ''}
       </div>`;
     }).join('');
   }
